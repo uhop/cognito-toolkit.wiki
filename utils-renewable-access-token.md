@@ -5,18 +5,20 @@ Timer-renewed OAuth2 `client_credentials` access tokens from a Cognito user-pool
 ```ts
 import {createRenewableAccessToken} from 'cognito-toolkit/utils/renewable-access-token';
 
-function createRenewableAccessToken(options: AccessTokenOptions): RenewableAccessToken;
+function createRenewableAccessToken(options: RenewableAccessTokenOptions): RenewableAccessToken;
 
-interface AccessTokenOptions {
+interface RenewableAccessTokenOptions {
   url: string; // https://<domain>/oauth2/token
   clientId?: string; // HTTP Basic username
   secret?: string; // HTTP Basic password
   fetch?: typeof fetch; // custom fetch, defaults to the global
+  retryInterval?: number; // ms before retrying a failed scheduled renewal; default 60000
+  onError?: (error: unknown) => void; // observe failed scheduled renewals
 }
 
 interface RenewableAccessToken {
   retrieveToken(): Promise<AccessToken>; // fetch + schedule automatic renewal
-  cancelRenewal(clearToken?: boolean): void; // stop renewing; true also drops the token
+  cancelRenewal(clearToken?: boolean): void; // stop renewing (incl. pending retries); true also drops the token
   getToken(): AccessToken | null; // always read the live token through this
 }
 ```
@@ -43,5 +45,5 @@ auth.cancelRenewal(true);
 
 - The renewal timer is `unref`ed — it never keeps the process alive on its own.
 - Renewal replaces the token over time, so always read it fresh via `getToken()` rather than holding a reference.
-- Fetch failures throw from `retrieveToken()`. A failure inside a *scheduled* renewal keeps the previous (soon-to-expire) token and **stops the renewal cycle** — it surfaces as an unhandled rejection; call `retrieveToken()` again to restart. Wrap your initial call accordingly if the token endpoint can be flaky.
+- Fetch failures throw from direct `retrieveToken()` calls. A failure inside a *scheduled* renewal keeps the previous token and **retries every `retryInterval` ms** (default one minute) until a fetch succeeds or `cancelRenewal()` is called; each failure is reported to `onError` (or, without one, to the `NODE_DEBUG=cognito-toolkit` channel).
 - State is per-instance: create one holder per credential set.
