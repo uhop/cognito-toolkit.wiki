@@ -7,7 +7,7 @@
 [npm-img]: https://img.shields.io/npm/v/cognito-toolkit.svg
 [npm-url]: https://npmjs.org/package/cognito-toolkit
 
-AWS Cognito authentication & authorization for web apps: a middleware family for **Koa** (`cognito-toolkit/koa`) and **Express** (`cognito-toolkit/express`) with route guards and an auth-cookie convenience, built on AWS's official [aws-jwt-verify](https://github.com/awslabs/aws-jwt-verify) verifier, plus utilities for obtaining machine-to-machine (`client_credentials`) access tokens.
+AWS Cognito authentication & authorization for web apps: a middleware family for **Koa** (`cognito-toolkit/koa`), **Express** (`cognito-toolkit/express`), **Fetch-style servers** (`cognito-toolkit/fetch` — Bun, Deno, Cloudflare Workers, …), and **AWS Lambda** (`cognito-toolkit/lambda` — API Gateway v1/v2, Function URLs, ALB) with route guards and an auth-cookie convenience, built on AWS's official [aws-jwt-verify](https://github.com/awslabs/aws-jwt-verify) verifier, plus utilities for obtaining machine-to-machine (`client_credentials`) access tokens. The port family mirrors [dynamodb-toolkit](https://github.com/uhop/dynamodb-toolkit)'s adapters, so the two toolkits compose without glue.
 
 - ESM-only, Node 20+ (runs on the latest Bun and Deno too); CommonJS consumers use `require(esm)` and the named exports.
 - One runtime dependency: `aws-jwt-verify` (itself dependency-free). Frameworks are duck-typed — `koa` / `express` are not dependencies.
