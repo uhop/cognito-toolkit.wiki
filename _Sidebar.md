@@ -8,6 +8,7 @@
 
 - [README](https://github.com/uhop/cognito-toolkit#readme)
 - [Middleware ports](Middleware-ports)
+- [Browser usage](Browser-usage)
 - [Release notes](Release-notes)
 
 **Reference**

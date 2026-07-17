@@ -37,6 +37,7 @@ router.post('/writers', auth.hasGroup('writers'), handler);
 
 - [README](https://github.com/uhop/cognito-toolkit#readme) — install, usage, security notes, and migration guides (from the v1 middlewares and from cognito-toolkit 1.x)
 - [Middleware ports](Middleware-ports) — the shared `makeAuth` surface: options, bundle members, the two execution models, the auth cookie
+- [Browser usage](Browser-usage) — the client-side pattern: 401-driven login redirects, return URLs, renewal timers, the double-meh pairing
 - [Release notes](Release-notes) — detailed per-version history
 
 **Reference**
