@@ -194,12 +194,20 @@
       "id": 23,
       "page": "Release-notes",
       "title": "Release notes",
+      "heading": "3.1.0 (2026-07-17)",
+      "anchor": "310-2026-07-17",
+      "text": "The port family is complete — and the browser side is documented: Fetch and Lambda middleware ports. cognito-toolkit/fetch wraps (request: Request) => Response handlers (Bun.serve, Deno.serve / Deploy, Cloudflare Workers, Hono); cognito-toolkit/lambda wraps (event, context) handlers with API Gateway v1 / v2 / Function URL / ALB event shapes auto-detected (case-insensitive headers, v2 cookies array, ALB multi-value header mode mirrored on responses). Both use the handler-wrapper model: getUser is a per-request-memoized lookup, guards wrap handlers, denials are a Response / result envelope. The family now mirrors dynamodb-toolkit's adapter ports (./koa, ./express, ./fetch, ./lambda), so the two toolkits compose without glue; sources moved under src/http/ to match. Renewal hardening in createRenewableAccessToken. A failed scheduled renewal no longer stops the cycle silently: it keeps the previous token and retries every retryInterval ms (new option, default one minute) until success or cancellation, reporting each failure to the new onError hook (or the debug channel) — never an unhandled rejection. cancelRenewal() is now final even mid-flight: a renewal already awaiting the token endpoint neither stores its late result nor reschedules. AlbJwtVerifier re-exported from the root alongside CognitoJwtVerifier / JwtVerifier — the lambda port's ALB story is one-stop now. Documentation build-out. The wiki gained a formal reference tier (Middleware ports, Core-API, per-port pages, the token-utility pages) and Browser usage — the production-proven client-side pattern: 401-driven login redirects with return URLs, active-user renewal timers, history hygiene (location.replace + history.go(-N)), and the double-meh pairing. The README added TypeScript and CommonJS notes. Internal: subpath entry points restructured as folder barrels (importmap-friendly exports, public paths unchanged); @ts-self-types directives added across src/; retired llms/llmsFull package fields and the policy-only engines.node dropped; @types/aws-lambda joined the dev dependencies."
+    },
+    {
+      "id": 24,
+      "page": "Release-notes",
+      "title": "Release notes",
       "heading": "3.0.0 (2026-07-17)",
       "anchor": "300-2026-07-17",
       "text": "Breaking reshape — the package became the web-app glue over AWS's official verifier: Verification delegated to aws-jwt-verify (^5.2.1), the single runtime dependency (itself dependency-free). The 1.x homegrown verification stack (jsonwebtoken-era code and its 2.x zero-dependency rewrite) is gone. CognitoJwtVerifier / JwtVerifier are re-exported from the package root. makeGetUser(verifier, options?) replaces makeGetUser(pools, options?): build the verifier yourself (CognitoJwtVerifier.create({userPoolId, clientId, tokenUse})) and hand it over. An absent token resolves null and never throws; verification failures resolve null or, under throwOnError, throw aws-jwt-verify error classes. prime() maps to the verifier's hydrate(). Middlewares absorbed as subpaths — the sister packages koa-cognito-middleware and cognito-express-middleware moved in as cognito-toolkit/koa and cognito-toolkit/express; the standalone packages are frozen re-export thunks (their 2.0.0). makeAuth(options) returns a per-instance bundle — getUser, isAuthenticated, hasGroup, hasScope, isAllowed, setAuthCookie, stateUserProperty — replacing the former module-level statics. Auth-cookie fix: the cookie domain defaults to the request hostname — the old host default broke on Express 5, which keeps the port on req.host (the cookie serializer rejects it). Guards read Cognito's cognito:groups and OAuth2 scope claims; 401 for anonymous, 403 for authenticated-but-unauthorized. Tokens are used bare (no Bearer stripping — use a custom source to strip). Token utilities (utils/lazy-access-token, utils/renewable-access-token) are unchanged from 2.x. Migration guides: from the v1 middlewares and from cognito-toolkit 1.x."
     },
     {
-      "id": 24,
+      "id": 25,
       "page": "Release-notes",
       "title": "Release notes",
       "heading": "2.0.0 (unpublished)",
@@ -207,7 +215,7 @@
       "text": "Zero-dependency, ESM-only rewrite of the 1.x verifier on Node built-ins (crypto + fetch): configurable algorithm policy, audience / tokenUse / validate checks, typed CognitoAuthError, per-issuer JWKS with rotation refresh. Never published — the survey found AWS's aws-jwt-verify at parity-plus, which led directly to the 3.0.0 delegation."
     },
     {
-      "id": 25,
+      "id": 26,
       "page": "Release-notes",
       "title": "Release notes",
       "heading": "1.x",
@@ -215,7 +223,7 @@
       "text": "1.0.6 — updated dependencies. 1.0.5 — updated dependencies. 1.0.4 — updated dependencies. 1.0.3 — updated dependencies. 1.0.2 — updated dependencies. 1.0.1 — added support for multiple pools. 1.0.0 — the initial public release (CommonJS, jsonwebtoken + jwk-to-pem)."
     },
     {
-      "id": 26,
+      "id": 27,
       "page": "express",
       "title": "express",
       "heading": "express",
@@ -223,7 +231,7 @@
       "text": "The Express port of the middleware family: cognito-toolkit/express. import {makeAuth} from 'cognito-toolkit/express'; function makeAuth (options: AuthOptions ): Auth ; interface Auth { getUser: RequestHandler; // req[stateUserProperty] = AuthUser | null isAuthenticated: RequestHandler; hasGroup(group: string): RequestHandler; hasScope(scope: string): RequestHandler; isAllowed(validator: (req: Request, groups: string[], scopes: string[]) => boolean | Promise ): RequestHandler; setAuthCookie(req: Request, res: Response, cookieOptions?: CookieOptions): void; stateUserProperty: string; } type AuthUser = Payload & { token: string; // the raw JWT setAuthCookie(req: Request, res: Response, cookieOptions?: CookieOptions): void; // bound helper }; Options: see Middleware ports § Options. Types come from @types/express (CookieOptions included); the payload type flows from the verifier."
     },
     {
-      "id": 27,
+      "id": 28,
       "page": "express",
       "title": "express",
       "heading": "Example",
@@ -231,7 +239,7 @@
       "text": "import express from 'express'; import cookieParser from 'cookie-parser'; import {CognitoJwtVerifier} from 'cognito-toolkit'; import {makeAuth} from 'cognito-toolkit/express'; const verifier = CognitoJwtVerifier.create({userPoolId: 'us-east-1MYPOOL', clientId: 'my-app-client', tokenUse: 'access'}); const auth = makeAuth({verifier}); const app = express(); app.use(cookieParser()); // only needed for the auth-cookie features app.use(auth.getUser); // authenticate every request app.get('/open', (req, res) => res.send('anyone')); app.get('/mine', auth.isAuthenticated, (req, res) => res.json(req.user)); app.post('/write', auth.hasScope('write'), (req, res) => res.send('scoped')); app.post('/admin', auth.hasGroup('admins'), (req, res) => res.send('grouped'));"
     },
     {
-      "id": 28,
+      "id": 29,
       "page": "express",
       "title": "express",
       "heading": "Port specifics",
@@ -239,7 +247,7 @@
       "text": "Cookie reads come from req.cookies — add cookie-parser (or an equivalent) when using the cookie source or refresh; cookie writes go through res.cookie. The automatic auth-cookie refresh (via setAuthCookieOptions) hooks res.writeHead, the last common gate before headers flush. Cookie writes default domain to req.hostname — Express 5 keeps the port on req.host, which the cookie serializer rejects. The former standalone package cognito-express-middleware is a frozen re-export of this module."
     },
     {
-      "id": 29,
+      "id": 30,
       "page": "fetch",
       "title": "fetch",
       "heading": "fetch",
@@ -247,7 +255,7 @@
       "text": "The Fetch port of the middleware family: cognito-toolkit/fetch, for (request: Request) => Promise servers — Bun.serve, Deno.serve / Deploy, Cloudflare Workers, Hono, and dynamodb-toolkit's createFetchAdapter handlers. import {makeAuth} from 'cognito-toolkit/fetch'; function makeAuth (options: AuthOptions ): Auth ; type FetchHandler = (request: Request, ...rest: any[]) => Response | Promise ; interface Auth { getUser(request: Request): Promise | null>; // memoized per Request isAuthenticated(handler: FetchHandler): FetchHandler; hasGroup(group: string): (handler: FetchHandler) => FetchHandler; hasScope(scope: string): (handler: FetchHandler) => FetchHandler; isAllowed(validator: (request: Request, groups: string[], scopes: string[]) => boolean | Promise ): (handler: FetchHandler) => FetchHandler; setAuthCookie(request: Request, response: Response, cookieOptions?: CookieOptions): Promise ; } type AuthUser = Payload & {token: string}; Options: see Middleware ports § Options — no stateUserProperty here. Only standard Request / Response types are involved; the payload type flows from the verifier."
     },
     {
-      "id": 30,
+      "id": 31,
       "page": "fetch",
       "title": "fetch",
       "heading": "Example",
@@ -255,7 +263,7 @@
       "text": "import {CognitoJwtVerifier} from 'cognito-toolkit'; import {makeAuth} from 'cognito-toolkit/fetch'; const verifier = CognitoJwtVerifier.create({userPoolId: 'us-east-1MYPOOL', clientId: 'my-app-client', tokenUse: 'access'}); const auth = makeAuth({verifier}); export default { fetch: auth.isAuthenticated(async request => { const user = await auth.getUser(request); // memoized — already verified by the guard return Response.json(user); }) }; // per-route guards wrap individual handlers: const writers = auth.hasGroup('writers')(async request => new Response('ok')); // composes directly with dynamodb-toolkit: // Bun.serve({fetch: auth.isAuthenticated(createFetchAdapter(adapter, {mountPath: '/api'}))});"
     },
     {
-      "id": 31,
+      "id": 32,
       "page": "fetch",
       "title": "fetch",
       "heading": "Port specifics",
@@ -263,7 +271,7 @@
       "text": "Requests are immutable, so there is no state property: getUser(request) is a WeakMap-memoized lookup — guards and handlers share one verification per request, extra calls are free. Guards preserve extra server args (Bun's server, Deno's info, Cloudflare's env / ctx): whatever the server passes after request reaches the wrapped handler untouched. Denials are new Response(null, {status: 401 | 403}). setAuthCookie is async and returns the response to use — it clones when the original's headers are immutable (e.g. a response obtained from fetch()). Cookies are serialized in-house: Path=/ and HttpOnly by default, Domain from the request hostname."
     },
     {
-      "id": 32,
+      "id": 33,
       "page": "koa",
       "title": "koa",
       "heading": "koa",
@@ -271,7 +279,7 @@
       "text": "The Koa port of the middleware family: cognito-toolkit/koa. import {makeAuth} from 'cognito-toolkit/koa'; function makeAuth (options: AuthOptions ): Auth ; interface Auth { getUser: Middleware; // ctx.state[stateUserProperty] = AuthUser | null isAuthenticated: Middleware; hasGroup(group: string): Middleware; hasScope(scope: string): Middleware; isAllowed(validator: (ctx: Context, groups: string[], scopes: string[]) => boolean | Promise ): Middleware; setAuthCookie(ctx: Context, cookieOptions?: CookieOptions): void; stateUserProperty: string; } type AuthUser = Payload & { token: string; // the raw JWT setAuthCookie(ctx: Context, cookieOptions?: CookieOptions): void; // bound helper }; Options: see Middleware ports § Options. Types come from @types/koa; the payload type flows from the verifier."
     },
     {
-      "id": 33,
+      "id": 34,
       "page": "koa",
       "title": "koa",
       "heading": "Example",
@@ -279,7 +287,7 @@
       "text": "import Koa from 'koa'; import Router from 'koa-router'; import {CognitoJwtVerifier} from 'cognito-toolkit'; import {makeAuth} from 'cognito-toolkit/koa'; const verifier = CognitoJwtVerifier.create({userPoolId: 'us-east-1MYPOOL', clientId: 'my-app-client', tokenUse: 'access'}); const auth = makeAuth({verifier, setAuthCookieOptions: {secure: true}}); const app = new Koa(); app.use(auth.getUser); // authenticate every request const router = new Router(); router.get('/open', ctx => (ctx.body = 'anyone')); router.get('/mine', auth.isAuthenticated, ctx => (ctx.body = ctx.state.user)); router.post('/write', auth.hasScope('write'), ctx => (ctx.body = 'scoped')); router.post('/admin', auth.hasGroup('admins'), ctx => (ctx.body = 'grouped')); router.get( '/read-or-write', auth.isAllowed(async (ctx, groups, scopes) => ctx.method === 'GET' || scopes.includes('write')), ctx => (ctx.body = 'ok') ); app.use(router.routes()).use(router.allowedMethods());"
     },
     {
-      "id": 34,
+      "id": 35,
       "page": "koa",
       "title": "koa",
       "heading": "Port specifics",
@@ -287,7 +295,7 @@
       "text": "Cookies are read and written through ctx.cookies — no extra middleware needed. The automatic auth-cookie refresh (via setAuthCookieOptions) runs after await next(), before Koa flushes the response. Cookie writes pass overwrite: true and default domain to ctx.hostname (not ctx.host, which may carry a port — invalid in a cookie Domain). The former standalone package koa-cognito-middleware is a frozen re-export of this module."
     },
     {
-      "id": 35,
+      "id": 36,
       "page": "lambda",
       "title": "lambda",
       "heading": "lambda",
@@ -295,7 +303,7 @@
       "text": "The AWS Lambda port of the middleware family: cognito-toolkit/lambda, wrapping (event, context) => result handlers — including dynamodb-toolkit's createLambdaHandler. API Gateway v1, API Gateway v2 / Function URL, and ALB event shapes are auto-detected. import {makeAuth} from 'cognito-toolkit/lambda'; function makeAuth (options: AuthOptions ): Auth ; type LambdaEvent = APIGatewayProxyEvent | APIGatewayProxyEventV2 | ALBEvent; // from @types/aws-lambda type LambdaResult = APIGatewayProxyResult | APIGatewayProxyStructuredResultV2 | ALBResult; type LambdaHandler = (event: LambdaEvent, ...rest: any[]) => LambdaResult | Promise ; interface Auth { getUser(event: LambdaEvent): Promise | null>; // memoized per event isAuthenticated(handler: LambdaHandler): LambdaHandler; hasGroup(group: string): (handler: LambdaHandler) => LambdaHandler; hasScope(scope: string): (handler: LambdaHandler) => LambdaHandler; isAllowed(validator: (event: LambdaEvent, groups: string[], scopes: string[]) => boolean | Promise ): (handler: LambdaHandler) => LambdaHandler; setAuthCookie(event: LambdaEvent, result: LambdaResult, cookieOptions?: CookieOptions): Promise ; } type AuthUser = Payload & {token: string}; Options: see Middleware ports § Options — no stateUserProperty here. Event/result types come from @types/aws-lambda; the payload type flows from the verifier."
     },
     {
-      "id": 36,
+      "id": 37,
       "page": "lambda",
       "title": "lambda",
       "heading": "Example",
@@ -303,7 +311,7 @@
       "text": "import {CognitoJwtVerifier} from 'cognito-toolkit'; import {makeAuth} from 'cognito-toolkit/lambda'; const verifier = CognitoJwtVerifier.create({userPoolId: 'us-east-1MYPOOL', clientId: 'my-app-client', tokenUse: 'access'}); const auth = makeAuth({verifier}); export const handler = auth.hasGroup('admins')(async (event, context) => ({statusCode: 200, body: 'ok'}));"
     },
     {
-      "id": 37,
+      "id": 38,
       "page": "lambda",
       "title": "lambda",
       "heading": "When to use it",
@@ -311,7 +319,7 @@
       "text": "Behind API Gateway proper, prefer the built-in Cognito / JWT authorizer — it rejects bad tokens without invoking your function. This port's niche: Function URLs — their only auth options are IAM or none, so a public URL wanting Cognito JWT auth must verify in code. ALB targets — when the ALB's authenticate-cognito action forwards x-amzn-oidc-data, pair this port with AlbJwtVerifier (re-exported from the package root) as the verifier. Local-debug bridges — e.g. dynamodb-toolkit's lambda/local.js driving the composed, guarded handler from real HTTP traffic."
     },
     {
-      "id": 38,
+      "id": 39,
       "page": "lambda",
       "title": "lambda",
       "heading": "Port specifics",
@@ -319,7 +327,7 @@
       "text": "Event shapes: ALB is detected by requestContext.elb, v2 / Function URL by version === '2.0', everything else is v1. Headers are read case-insensitively (v2 lowercases them, v1/ALB preserve the sender's casing); v2 cookies come from event.cookies; ALB multi-value mode (multiValueHeaders with null-stamped headers) is honored on reads and mirrored on responses. Denials are result envelopes — {statusCode: 401 | 403, body: ''}, with multiValueHeaders: {} added when the trigger runs in ALB multi-value mode. setAuthCookie is async, shape-aware (v2 cookies array; v1/ALB headers, lifted to multiValueHeaders when required), and mutates + returns the result. Automatic refresh via setAuthCookieOptions applies to results passing through guards. Domain defaults to requestContext.domainName or the Host header, port stripped."
     },
     {
-      "id": 39,
+      "id": 40,
       "page": "utils-lazy-access-token",
       "title": "utils/lazy-access-token",
       "heading": "utils/lazy-access-token",
@@ -327,7 +335,7 @@
       "text": "On-demand, cached OAuth2 clientcredentials access tokens from a Cognito user-pool domain's /oauth2/token — for calling other services machine-to-machine. Unrelated to request verification. import {createLazyAccessToken} from 'cognito-toolkit/utils/lazy-access-token'; function createLazyAccessToken(options: AccessTokenOptions): LazyAccessToken; interface AccessTokenOptions { url: string; // https:// /oauth2/token clientId?: string; // HTTP Basic username secret?: string; // HTTP Basic password fetch?: typeof fetch; // custom fetch, defaults to the global } interface LazyAccessToken { authorize(): Promise ; // cached until 5 min before expiry, then refetches getToken(): AccessToken | null; // current token, never fetches } interface AccessToken { accesstoken: string; tokentype: string; expiresin: number; [key: string]: unknown; }"
     },
     {
-      "id": 40,
+      "id": 41,
       "page": "utils-lazy-access-token",
       "title": "utils/lazy-access-token",
       "heading": "Example",
@@ -335,7 +343,7 @@
       "text": "import {createLazyAccessToken} from 'cognito-toolkit/utils/lazy-access-token'; const auth = createLazyAccessToken({ url: 'https://auth.my-domain.com/oauth2/token', clientId: process.env.AUTHCLIENTID, secret: process.env.AUTHCLIENTSECRET }); const token = await auth.authorize(); // fetches once, then serves the cache await fetch('https://api.example.com/x', {headers: {authorization: token.accesstoken}});"
     },
     {
-      "id": 41,
+      "id": 42,
       "page": "utils-lazy-access-token",
       "title": "utils/lazy-access-token",
       "heading": "Semantics",
@@ -343,7 +351,7 @@
       "text": "authorize() returns the cached token while fresh (refreshes 5 minutes before expiresin elapses) and fetches otherwise; it throws on a non-2xx token response and on a malformed 2xx body — a broken auth server is an error, not a \"no token\" state. State is per-instance: create one holder per credential set. Prefer utils renewable access token when you want the token refreshed proactively on a timer instead of on demand."
     },
     {
-      "id": 42,
+      "id": 43,
       "page": "utils-renewable-access-token",
       "title": "utils/renewable-access-token",
       "heading": "utils/renewable-access-token",
@@ -351,7 +359,7 @@
       "text": "Timer-renewed OAuth2 clientcredentials access tokens from a Cognito user-pool domain's /oauth2/token — the proactive sibling of utils lazy access token. import {createRenewableAccessToken} from 'cognito-toolkit/utils/renewable-access-token'; function createRenewableAccessToken(options: RenewableAccessTokenOptions): RenewableAccessToken; interface RenewableAccessTokenOptions { url: string; // https:// /oauth2/token clientId?: string; // HTTP Basic username secret?: string; // HTTP Basic password fetch?: typeof fetch; // custom fetch, defaults to the global retryInterval?: number; // ms before retrying a failed scheduled renewal; default 60000 onError?: (error: unknown) => void; // observe failed scheduled renewals } interface RenewableAccessToken { retrieveToken(): Promise ; // fetch + schedule automatic renewal cancelRenewal(clearToken?: boolean): void; // stop renewing (incl. pending retries); true also drops the token getToken(): AccessToken | null; // always read the live token through this }"
     },
     {
-      "id": 43,
+      "id": 44,
       "page": "utils-renewable-access-token",
       "title": "utils/renewable-access-token",
       "heading": "Example",
@@ -359,7 +367,7 @@
       "text": "import {createRenewableAccessToken} from 'cognito-toolkit/utils/renewable-access-token'; const auth = createRenewableAccessToken({ url: 'https://auth.my-domain.com/oauth2/token', clientId: process.env.AUTHCLIENTID, secret: process.env.AUTHCLIENTSECRET }); await auth.retrieveToken(); // fetch once; auto-renews 5 min before each expiry const token = auth.getToken(); // read the live token at call sites // on shutdown: auth.cancelRenewal(true);"
     },
     {
-      "id": 44,
+      "id": 45,
       "page": "utils-renewable-access-token",
       "title": "utils/renewable-access-token",
       "heading": "Semantics",
