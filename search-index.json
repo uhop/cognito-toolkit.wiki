@@ -28,10 +28,18 @@
       "title": "Browser usage",
       "heading": "Redirect to login — and back",
       "anchor": "redirect-to-login--and-back",
-      "text": "Funnel every API call through one wrapper. On a 401, record the current URL and hand the navigation to the (customizable) Cognito Hosted UI login page: const returnKey = 'auth-return-to'; export const api = async (url, options = {}) => { const token = getToken(); // your storage of choice const response = await fetch(url, { ...options, headers: {...options.headers, ...(token ? {authorization: token} : {})} // bare token — the middleware does no Bearer stripping }); if (response.status === 401) { sessionStorage.setItem(returnKey, location.href); // fallback carrier for the return URL location.assign(loginUrl()); return new Promise(() => {}); // navigation is taking over; never resolve } return response; }; const loginUrl = () => 'https://auth.my-domain.com/login?' + new URLSearchParams({ clientid: 'my-app-client-id', responsetype: 'code', scope: 'openid profile', redirecturi: location.origin + '/auth/callback', state: location.href // preferred carrier — comes back on the redirect }); The return URL rides the OAuth2 state parameter when it fits; sessionStorage (or localStorage, when the login round-trip may land in a fresh tab) is the fallback when it cannot be used any other way. The callback exchanges the code and puts the user back where they were: // /auth/callback const params = new URLSearchParams(location.search); const tokens = await exchangeCode(params.get('code')); // POST /oauth2/token, granttype=authorizationcode saveTokens(tokens); const returnTo = params.get('state') || sessionStorage.getItem(returnKey) || '/'; sessionStorage.removeItem(returnKey); location.replace(returnTo);"
+      "text": "Funnel every API call through one wrapper. On a 401, record the current URL and hand the navigation to the (customizable) Cognito Hosted UI login page: const returnKey = 'auth-return-to'; export const api = async (url, options = {}) => { const token = getToken(); // your storage of choice const response = await fetch(url, { ...options, headers: {...options.headers, ...(token ? {authorization: token} : {})} // bare token — the middleware does no Bearer stripping }); if (response.status === 401) { sessionStorage.setItem(returnKey, location.href); // fallback carrier for the return URL location.replace(loginUrl()); // replace, not assign — technical redirects stay out of history return new Promise(() => {}); // navigation is taking over; never resolve } return response; }; const loginUrl = () => 'https://auth.my-domain.com/login?' + new URLSearchParams({ clientid: 'my-app-client-id', responsetype: 'code', scope: 'openid profile', redirecturi: location.origin + '/auth/callback', state: location.href // preferred carrier — comes back on the redirect }); The return URL rides the OAuth2 state parameter when it fits; sessionStorage (or localStorage, when the login round-trip may land in a fresh tab) is the fallback when it cannot be used any other way. The callback exchanges the code and puts the user back where they were: // /auth/callback const params = new URLSearchParams(location.search); const tokens = await exchangeCode(params.get('code')); // POST /oauth2/token, granttype=authorizationcode saveTokens(tokens); const returnTo = params.get('state') || sessionStorage.getItem(returnKey) || '/'; sessionStorage.removeItem(returnKey); location.replace(returnTo); // replace again — the callback URL (with its ?code=…) must not survive in history"
     },
     {
       "id": 3,
+      "page": "Browser-usage",
+      "title": "Browser usage",
+      "heading": "Keep technical redirects out of history",
+      "anchor": "keep-technical-redirects-out-of-history",
+      "text": "Every navigation the login sequence performs itself uses replace-style navigation (location.replace; history.replaceState for same-document cleanup) — never location.assign / location.href. The payoff is transparent Back-button behavior: from the restored page, Back goes to wherever the user genuinely was before, not to a dead callback URL or a login form that would bounce them forward again. The same rule applies to logout: export const logout = () => { clearTokens(); location.replace( 'https://auth.my-domain.com/logout?' + new URLSearchParams({clientid: 'my-app-client-id', logouturi: location.origin + '/'}) ); }; Some entries cannot be prevented — the Hosted UI page records one once the user interacts with it. Those are jumped over with history.go(-N) instead: record the history depth next to the return URL when leaving, and on return compare it with the current history.length to skip the whole technical block in one motion — landing on the original pre-login entry rather than a fresh copy of it: // leaving for login: sessionStorage.setItem(returnKey, JSON.stringify({url: location.href, depth: history.length})); // in the callback: const saved = JSON.parse(sessionStorage.getItem(returnKey) || 'null'); sessionStorage.removeItem(returnKey); const extra = saved ? history.length - saved.depth : 0; if (extra > 0) history.go(-(extra + 1)); // same-tab flow: hop back over the login block to the real entry else location.replace(saved?.url || '/'); // fresh tab (or nothing to skip): replace instead The production rule of thumb: location.replace wherever the sequence controls the navigation, history.go(-N) where it doesn't."
+    },
+    {
+      "id": 4,
       "page": "Browser-usage",
       "title": "Browser usage",
       "heading": "Token renewal while the user is active",
@@ -39,7 +47,7 @@
       "text": "Renew on a timer instead of waiting for a 401 — automatic renewal removes almost all authentication friction mid-session. Deduct a safety margin from the token lifetime (for 60-minute tokens, renew 5 minutes early — the same gap the server-side token utilities use): const GAP = 5 60 1000; // renew 5 minutes early, just in case const scheduleRenewal = expiresIn => { const expires = expiresIn 1000; setTimeout(renew, expires > GAP ? expires - GAP : expires / 2); }; const renew = async () => { if (!userIsActive()) return; // don't keep abandoned tabs authenticated forever const response = await fetch('https://auth.my-domain.com/oauth2/token', { method: 'POST', headers: {'content-type': 'application/x-www-form-urlencoded'}, body: new URLSearchParams({granttype: 'refreshtoken', clientid: 'my-app-client-id', refreshtoken: getRefreshToken()}) }); if (!response.ok) return; // stay quiet — the next 401 routes to login anyway const tokens = await response.json(); saveTokens(tokens); scheduleRenewal(tokens.expiresin); }; scheduleRenewal(currentExpiresIn()); With renewal in place, a 401 reliably means one of the two cases from the contract above — first access or a genuine status change — and both already funnel into the login redirect. No special handling needed. The auth cookie composes with this: authenticate via the header once, let the middleware persist the token as a cookie (setAuthCookieOptions), and subsequent requests — including plain document loads that never touch your fetch wrapper — authenticate automatically."
     },
     {
-      "id": 4,
+      "id": 5,
       "page": "Browser-usage",
       "title": "Browser usage",
       "heading": "Pairing with double-meh",
@@ -47,7 +55,7 @@
       "text": "The toolkit and the double-meh family were used together in production; the seams are: The initial authentication decision lives in the code-forward script — the inline prelude fires its first server requests before the library loads, so an anonymous visitor's 401 arrives at the earliest possible moment and the login redirect happens before the app boots (no flash of an empty authenticated UI). double-meh-bundler endpoints sit behind the middleware — bundle-serving endpoints are guarded by cognito-toolkit, so unauthenticated users are rejected before a bundle is accepted or served."
     },
     {
-      "id": 5,
+      "id": 6,
       "page": "Browser-usage",
       "title": "Browser usage",
       "heading": "Alternatives",
@@ -55,7 +63,7 @@
       "text": "This is the lean, hand-rolled pattern — a fetch wrapper, a timer, and the Hosted UI. If you want the token lifecycle managed for you (storage, refresh, multi-tab sync), AWS Amplify Auth or a generic OIDC client (e.g. oidc-client-ts) covers the browser side; the server-side middlewares in this package work identically either way, since they only ever see the resulting token."
     },
     {
-      "id": 6,
+      "id": 7,
       "page": "Browser-usage",
       "title": "Browser usage",
       "heading": "See also",
@@ -63,7 +71,7 @@
       "text": "Middleware ports — the server-side guards this flow talks to. Core-API — verifying tokens outside a middleware."
     },
     {
-      "id": 7,
+      "id": 8,
       "page": "Core-API",
       "title": "Core API",
       "heading": "Core API",
@@ -71,7 +79,7 @@
       "text": "The root import of cognito-toolkit: the framework-free verifier adapter plus the aws-jwt-verify re-exports. The middleware ports build on it; use it directly when no port fits (queue consumers, WebSocket handshakes, custom protocols). import {makeGetUser, CognitoJwtVerifier, JwtVerifier} from 'cognito-toolkit'; function makeGetUser (verifier: TokenVerifier , options?: GetUserOptions): GetUser ; interface TokenVerifier { verify(jwt: string): Promise ; // throws on an invalid token hydrate?(): Promise ; // optional JWKS pre-fetch } interface GetUserOptions { throwOnError?: boolean; // default false } type GetUser = ((token: string | null | undefined) => Promise ) & { prime(): Promise ; // JWKS pre-fetch via the verifier's hydrate() }; CognitoJwtVerifier and JwtVerifier are re-exported verbatim from aws-jwt-verify for one-stop imports — configure pools, clientId, tokenUse, customJwtCheck, multi-pool setups, and non-Cognito OIDC issuers there."
     },
     {
-      "id": 8,
+      "id": 9,
       "page": "Core-API",
       "title": "Core API",
       "heading": "Example",
@@ -79,7 +87,7 @@
       "text": "import {makeGetUser, CognitoJwtVerifier} from 'cognito-toolkit'; const verifier = CognitoJwtVerifier.create({userPoolId: 'us-east-1MYPOOL', clientId: 'my-app-client', tokenUse: 'access'}); const getUser = makeGetUser(verifier); const user = await getUser(tokenFromAnywhere); // decoded payload or null — never throws on a bad token await getUser.prime(); // optional: pre-fetch JWKS (serverless cold starts)"
     },
     {
-      "id": 9,
+      "id": 10,
       "page": "Core-API",
       "title": "Core API",
       "heading": "Semantics",
@@ -87,7 +95,7 @@
       "text": "An absent token (null / '' / undefined) resolves null without touching the verifier — anonymity is a normal state, not an error, so it never throws even under throwOnError. A rejected token resolves null; the reason is logged via NODEDEBUG=cognito-toolkit. With {throwOnError: true} the aws-jwt-verify error (see aws-jwt-verify/error) is thrown instead, so callers can tell an expired token from a wrong-audience one. Any object satisfying TokenVerifier works — including hand-rolled stand-ins in tests; the payload type flows through the generic."
     },
     {
-      "id": 10,
+      "id": 11,
       "page": "Core-API",
       "title": "Core API",
       "heading": "See also",
@@ -95,7 +103,7 @@
       "text": "Middleware ports — the Koa / Express / Fetch / Lambda bundles built on this adapter. utils lazy access token / utils renewable access token — outbound clientcredentials tokens."
     },
     {
-      "id": 11,
+      "id": 12,
       "page": "Home",
       "title": "cognito-toolkit",
       "heading": "cognito-toolkit",
@@ -103,7 +111,7 @@
       "text": "[![CI][ci-img]][ci-url] [![NPM version][npm-img]][npm-url] [ci-img]: https://github.com/uhop/cognito-toolkit/actions/workflows/tests.yml/badge.svg [ci-url]: https://github.com/uhop/cognito-toolkit/actions/workflows/tests.yml [npm-img]: https://img.shields.io/npm/v/cognito-toolkit.svg [npm-url]: https://npmjs.org/package/cognito-toolkit AWS Cognito authentication & authorization for web apps: a middleware family for Koa (cognito-toolkit/koa), Express (cognito-toolkit/express), Fetch-style servers (cognito-toolkit/fetch — Bun, Deno, Cloudflare Workers, …), and AWS Lambda (cognito-toolkit/lambda — API Gateway v1/v2, Function URLs, ALB) with route guards and an auth-cookie convenience, built on AWS's official aws-jwt-verify verifier, plus utilities for obtaining machine-to-machine (clientcredentials) access tokens. The port family mirrors dynamodb-toolkit's adapters, so the two toolkits compose without glue. ESM-only, Node 20+ (runs on the latest Bun and Deno too); CommonJS consumers use require(esm) and the named exports. One runtime dependency: aws-jwt-verify (itself dependency-free). Frameworks are duck-typed — koa / express are not dependencies. v3 absorbed the sister packages koa-cognito-middleware and cognito-express-middleware as subpath exports; the standalone packages are frozen re-export thunks."
     },
     {
-      "id": 12,
+      "id": 13,
       "page": "Home",
       "title": "cognito-toolkit",
       "heading": "Quick start",
@@ -111,7 +119,7 @@
       "text": "import {CognitoJwtVerifier} from 'cognito-toolkit'; import {makeAuth} from 'cognito-toolkit/koa'; // or 'cognito-toolkit/express' const verifier = CognitoJwtVerifier.create({userPoolId: 'us-east-1MYPOOL', clientId: 'my-app-client', tokenUse: 'access'}); const auth = makeAuth({verifier}); app.use(auth.getUser); // ctx.state.user / req.user = decoded payload or null router.get('/protected', auth.isAuthenticated, handler); router.post('/writers', auth.hasGroup('writers'), handler);"
     },
     {
-      "id": 13,
+      "id": 14,
       "page": "Home",
       "title": "cognito-toolkit",
       "heading": "Search",
@@ -119,7 +127,7 @@
       "text": "🔍 Search this wiki — ranked, deep-linked search via wiki-search; install the bookmarklet to search in place. Fallback: GitHub wiki search."
     },
     {
-      "id": 14,
+      "id": 15,
       "page": "Home",
       "title": "cognito-toolkit",
       "heading": "Documentation",
@@ -127,7 +135,7 @@
       "text": "Start here README — install, usage, security notes, and migration guides (from the v1 middlewares and from cognito-toolkit 1.x) Middleware ports — the shared makeAuth surface: options, bundle members, the two execution models, the auth cookie Browser usage — the client-side pattern: 401-driven login redirects, return URLs, renewal timers, the double-meh pairing Release notes — detailed per-version history Reference Core API — makeGetUser, TokenVerifier, the verifier re-exports koa · express · fetch · lambda — per-port signatures, examples, and quirks utils/lazy-access-token · utils/renewable-access-token — clientcredentials token holders Under the hood ARCHITECTURE — internal layout and the verification-delegation rationale llms.txt / llms-full.txt — machine-readable API reference shipped in the npm tarball"
     },
     {
-      "id": 15,
+      "id": 16,
       "page": "Middleware-ports",
       "title": "Middleware ports",
       "heading": "Middleware ports",
@@ -135,7 +143,7 @@
       "text": "One factory, four ports: makeAuth(options) builds a per-instance middleware bundle on the subpaths koa, express, fetch, and lambda. The family mirrors dynamodb-toolkit's adapter ports, so an authenticated dynamodb REST surface composes with zero special glue in every deployment shape. import {CognitoJwtVerifier} from 'cognito-toolkit'; import {makeAuth} from 'cognito-toolkit/koa'; // or /express, /fetch, /lambda const verifier = CognitoJwtVerifier.create({userPoolId: 'us-east-1MYPOOL', clientId: 'my-app-client', tokenUse: 'access'}); const auth = makeAuth({verifier}); There are no module-level singletons — create as many bundles as you need (e.g. one per pool, or one per token type)."
     },
     {
-      "id": 16,
+      "id": 17,
       "page": "Middleware-ports",
       "title": "Middleware ports",
       "heading": "Options (all ports)",
@@ -143,7 +151,7 @@
       "text": "Option Default Meaning --- --- --- verifier required An aws-jwt-verify verifier (CognitoJwtVerifier / JwtVerifier), or anything with an async verify(token) that resolves to a payload and throws on an invalid token. authHeader 'Authorization' Header carrying the bare token (no Bearer stripping — strip it in a custom source). Falsy disables the header source. authCookie 'auth' Cookie carrying the token; also the cookie the auth-cookie helpers write. Falsy disables both. source header → cookie Custom token source (ctx / req / request / event in, token or null out). Overrides the header / cookie lookups. setAuthCookieOptions null When set to an object ({} is meaningful), authenticated traffic refreshes the auth cookie automatically. stateUserProperty 'user' koa / express only — where the user lands (ctx.state[prop] / req[prop]). throwOnError false Verification failures throw (aws-jwt-verify error classes) instead of yielding an anonymous request. An absent token never throws."
     },
     {
-      "id": 17,
+      "id": 18,
       "page": "Middleware-ports",
       "title": "Middleware ports",
       "heading": "The bundle",
@@ -151,7 +159,7 @@
       "text": "Member Semantics --- --- getUser Authenticates a request: the decoded payload or null. Koa/Express: a middleware placing it on the state property. Fetch/Lambda: a memoized async lookup. An authenticated payload carries token (the raw JWT). isAuthenticated 401 unless a user is present. hasGroup(group) 401 without a user; 403 unless the cognito:groups claim contains group. hasScope(scope) 401 without a user; 403 unless the space-separated scope claim contains scope. isAllowed(validator) Custom rule (ctx \\ req \\ request \\ event, groups, scopes) => boolean \\ Promise ; falsy → 401 (anonymous) / 403 (authenticated). setAuthCookie(…) Persist the current token into the auth cookie, skipped when the cookie already holds it. Signatures differ per port — see the port pages. stateUserProperty koa / express only — the resolved property name, for generic code."
     },
     {
-      "id": 18,
+      "id": 19,
       "page": "Middleware-ports",
       "title": "Middleware ports",
       "heading": "Two execution models",
@@ -159,7 +167,7 @@
       "text": "Chain middleware — koa and express. Guards are middleware in the chain after getUser; the user lives on ctx.state / req. Handler wrappers — fetch and lambda. Requests/events are not decorated (Fetch Requests are immutable, Lambda events stay pristine): getUser(request | event) is a per-request-memoized lookup (guards and handlers share one verification), guards wrap handlers, and denials are a Response / result envelope."
     },
     {
-      "id": 19,
+      "id": 20,
       "page": "Middleware-ports",
       "title": "Middleware ports",
       "heading": "The auth cookie",
@@ -167,7 +175,7 @@
       "text": "Enables a \"login once\" flow: authenticate via a header once (e.g. after an OAuth2 redirect), persist the token as a cookie, and let subsequent requests authenticate from the cookie automatically. The cookie expires with the token (exp claim); Domain defaults to the request hostname. Koa/Express delegate cookie writing to the framework; Fetch/Lambda serialize in-house with Path=/ and HttpOnly by default."
     },
     {
-      "id": 20,
+      "id": 21,
       "page": "Middleware-ports",
       "title": "Middleware ports",
       "heading": "See also",
@@ -175,7 +183,7 @@
       "text": "Core-API — the framework-free makeGetUser and the verifier re-exports. Release notes."
     },
     {
-      "id": 21,
+      "id": 22,
       "page": "Release-notes",
       "title": "Release notes",
       "heading": "Release notes",
@@ -183,7 +191,7 @@
       "text": "Detailed per-version history. The README carries the one-line summaries."
     },
     {
-      "id": 22,
+      "id": 23,
       "page": "Release-notes",
       "title": "Release notes",
       "heading": "3.0.0 (2026-07-17)",
@@ -191,7 +199,7 @@
       "text": "Breaking reshape — the package became the web-app glue over AWS's official verifier: Verification delegated to aws-jwt-verify (^5.2.1), the single runtime dependency (itself dependency-free). The 1.x homegrown verification stack (jsonwebtoken-era code and its 2.x zero-dependency rewrite) is gone. CognitoJwtVerifier / JwtVerifier are re-exported from the package root. makeGetUser(verifier, options?) replaces makeGetUser(pools, options?): build the verifier yourself (CognitoJwtVerifier.create({userPoolId, clientId, tokenUse})) and hand it over. An absent token resolves null and never throws; verification failures resolve null or, under throwOnError, throw aws-jwt-verify error classes. prime() maps to the verifier's hydrate(). Middlewares absorbed as subpaths — the sister packages koa-cognito-middleware and cognito-express-middleware moved in as cognito-toolkit/koa and cognito-toolkit/express; the standalone packages are frozen re-export thunks (their 2.0.0). makeAuth(options) returns a per-instance bundle — getUser, isAuthenticated, hasGroup, hasScope, isAllowed, setAuthCookie, stateUserProperty — replacing the former module-level statics. Auth-cookie fix: the cookie domain defaults to the request hostname — the old host default broke on Express 5, which keeps the port on req.host (the cookie serializer rejects it). Guards read Cognito's cognito:groups and OAuth2 scope claims; 401 for anonymous, 403 for authenticated-but-unauthorized. Tokens are used bare (no Bearer stripping — use a custom source to strip). Token utilities (utils/lazy-access-token, utils/renewable-access-token) are unchanged from 2.x. Migration guides: from the v1 middlewares and from cognito-toolkit 1.x."
     },
     {
-      "id": 23,
+      "id": 24,
       "page": "Release-notes",
       "title": "Release notes",
       "heading": "2.0.0 (unpublished)",
@@ -199,7 +207,7 @@
       "text": "Zero-dependency, ESM-only rewrite of the 1.x verifier on Node built-ins (crypto + fetch): configurable algorithm policy, audience / tokenUse / validate checks, typed CognitoAuthError, per-issuer JWKS with rotation refresh. Never published — the survey found AWS's aws-jwt-verify at parity-plus, which led directly to the 3.0.0 delegation."
     },
     {
-      "id": 24,
+      "id": 25,
       "page": "Release-notes",
       "title": "Release notes",
       "heading": "1.x",
@@ -207,7 +215,7 @@
       "text": "1.0.6 — updated dependencies. 1.0.5 — updated dependencies. 1.0.4 — updated dependencies. 1.0.3 — updated dependencies. 1.0.2 — updated dependencies. 1.0.1 — added support for multiple pools. 1.0.0 — the initial public release (CommonJS, jsonwebtoken + jwk-to-pem)."
     },
     {
-      "id": 25,
+      "id": 26,
       "page": "express",
       "title": "express",
       "heading": "express",
@@ -215,7 +223,7 @@
       "text": "The Express port of the middleware family: cognito-toolkit/express. import {makeAuth} from 'cognito-toolkit/express'; function makeAuth (options: AuthOptions ): Auth ; interface Auth { getUser: RequestHandler; // req[stateUserProperty] = AuthUser | null isAuthenticated: RequestHandler; hasGroup(group: string): RequestHandler; hasScope(scope: string): RequestHandler; isAllowed(validator: (req: Request, groups: string[], scopes: string[]) => boolean | Promise ): RequestHandler; setAuthCookie(req: Request, res: Response, cookieOptions?: CookieOptions): void; stateUserProperty: string; } type AuthUser = Payload & { token: string; // the raw JWT setAuthCookie(req: Request, res: Response, cookieOptions?: CookieOptions): void; // bound helper }; Options: see Middleware ports § Options. Types come from @types/express (CookieOptions included); the payload type flows from the verifier."
     },
     {
-      "id": 26,
+      "id": 27,
       "page": "express",
       "title": "express",
       "heading": "Example",
@@ -223,7 +231,7 @@
       "text": "import express from 'express'; import cookieParser from 'cookie-parser'; import {CognitoJwtVerifier} from 'cognito-toolkit'; import {makeAuth} from 'cognito-toolkit/express'; const verifier = CognitoJwtVerifier.create({userPoolId: 'us-east-1MYPOOL', clientId: 'my-app-client', tokenUse: 'access'}); const auth = makeAuth({verifier}); const app = express(); app.use(cookieParser()); // only needed for the auth-cookie features app.use(auth.getUser); // authenticate every request app.get('/open', (req, res) => res.send('anyone')); app.get('/mine', auth.isAuthenticated, (req, res) => res.json(req.user)); app.post('/write', auth.hasScope('write'), (req, res) => res.send('scoped')); app.post('/admin', auth.hasGroup('admins'), (req, res) => res.send('grouped'));"
     },
     {
-      "id": 27,
+      "id": 28,
       "page": "express",
       "title": "express",
       "heading": "Port specifics",
@@ -231,7 +239,7 @@
       "text": "Cookie reads come from req.cookies — add cookie-parser (or an equivalent) when using the cookie source or refresh; cookie writes go through res.cookie. The automatic auth-cookie refresh (via setAuthCookieOptions) hooks res.writeHead, the last common gate before headers flush. Cookie writes default domain to req.hostname — Express 5 keeps the port on req.host, which the cookie serializer rejects. The former standalone package cognito-express-middleware is a frozen re-export of this module."
     },
     {
-      "id": 28,
+      "id": 29,
       "page": "fetch",
       "title": "fetch",
       "heading": "fetch",
@@ -239,7 +247,7 @@
       "text": "The Fetch port of the middleware family: cognito-toolkit/fetch, for (request: Request) => Promise servers — Bun.serve, Deno.serve / Deploy, Cloudflare Workers, Hono, and dynamodb-toolkit's createFetchAdapter handlers. import {makeAuth} from 'cognito-toolkit/fetch'; function makeAuth (options: AuthOptions ): Auth ; type FetchHandler = (request: Request, ...rest: any[]) => Response | Promise ; interface Auth { getUser(request: Request): Promise | null>; // memoized per Request isAuthenticated(handler: FetchHandler): FetchHandler; hasGroup(group: string): (handler: FetchHandler) => FetchHandler; hasScope(scope: string): (handler: FetchHandler) => FetchHandler; isAllowed(validator: (request: Request, groups: string[], scopes: string[]) => boolean | Promise ): (handler: FetchHandler) => FetchHandler; setAuthCookie(request: Request, response: Response, cookieOptions?: CookieOptions): Promise ; } type AuthUser = Payload & {token: string}; Options: see Middleware ports § Options — no stateUserProperty here. Only standard Request / Response types are involved; the payload type flows from the verifier."
     },
     {
-      "id": 29,
+      "id": 30,
       "page": "fetch",
       "title": "fetch",
       "heading": "Example",
@@ -247,7 +255,7 @@
       "text": "import {CognitoJwtVerifier} from 'cognito-toolkit'; import {makeAuth} from 'cognito-toolkit/fetch'; const verifier = CognitoJwtVerifier.create({userPoolId: 'us-east-1MYPOOL', clientId: 'my-app-client', tokenUse: 'access'}); const auth = makeAuth({verifier}); export default { fetch: auth.isAuthenticated(async request => { const user = await auth.getUser(request); // memoized — already verified by the guard return Response.json(user); }) }; // per-route guards wrap individual handlers: const writers = auth.hasGroup('writers')(async request => new Response('ok')); // composes directly with dynamodb-toolkit: // Bun.serve({fetch: auth.isAuthenticated(createFetchAdapter(adapter, {mountPath: '/api'}))});"
     },
     {
-      "id": 30,
+      "id": 31,
       "page": "fetch",
       "title": "fetch",
       "heading": "Port specifics",
@@ -255,7 +263,7 @@
       "text": "Requests are immutable, so there is no state property: getUser(request) is a WeakMap-memoized lookup — guards and handlers share one verification per request, extra calls are free. Guards preserve extra server args (Bun's server, Deno's info, Cloudflare's env / ctx): whatever the server passes after request reaches the wrapped handler untouched. Denials are new Response(null, {status: 401 | 403}). setAuthCookie is async and returns the response to use — it clones when the original's headers are immutable (e.g. a response obtained from fetch()). Cookies are serialized in-house: Path=/ and HttpOnly by default, Domain from the request hostname."
     },
     {
-      "id": 31,
+      "id": 32,
       "page": "koa",
       "title": "koa",
       "heading": "koa",
@@ -263,7 +271,7 @@
       "text": "The Koa port of the middleware family: cognito-toolkit/koa. import {makeAuth} from 'cognito-toolkit/koa'; function makeAuth (options: AuthOptions ): Auth ; interface Auth { getUser: Middleware; // ctx.state[stateUserProperty] = AuthUser | null isAuthenticated: Middleware; hasGroup(group: string): Middleware; hasScope(scope: string): Middleware; isAllowed(validator: (ctx: Context, groups: string[], scopes: string[]) => boolean | Promise ): Middleware; setAuthCookie(ctx: Context, cookieOptions?: CookieOptions): void; stateUserProperty: string; } type AuthUser = Payload & { token: string; // the raw JWT setAuthCookie(ctx: Context, cookieOptions?: CookieOptions): void; // bound helper }; Options: see Middleware ports § Options. Types come from @types/koa; the payload type flows from the verifier."
     },
     {
-      "id": 32,
+      "id": 33,
       "page": "koa",
       "title": "koa",
       "heading": "Example",
@@ -271,7 +279,7 @@
       "text": "import Koa from 'koa'; import Router from 'koa-router'; import {CognitoJwtVerifier} from 'cognito-toolkit'; import {makeAuth} from 'cognito-toolkit/koa'; const verifier = CognitoJwtVerifier.create({userPoolId: 'us-east-1MYPOOL', clientId: 'my-app-client', tokenUse: 'access'}); const auth = makeAuth({verifier, setAuthCookieOptions: {secure: true}}); const app = new Koa(); app.use(auth.getUser); // authenticate every request const router = new Router(); router.get('/open', ctx => (ctx.body = 'anyone')); router.get('/mine', auth.isAuthenticated, ctx => (ctx.body = ctx.state.user)); router.post('/write', auth.hasScope('write'), ctx => (ctx.body = 'scoped')); router.post('/admin', auth.hasGroup('admins'), ctx => (ctx.body = 'grouped')); router.get( '/read-or-write', auth.isAllowed(async (ctx, groups, scopes) => ctx.method === 'GET' || scopes.includes('write')), ctx => (ctx.body = 'ok') ); app.use(router.routes()).use(router.allowedMethods());"
     },
     {
-      "id": 33,
+      "id": 34,
       "page": "koa",
       "title": "koa",
       "heading": "Port specifics",
@@ -279,7 +287,7 @@
       "text": "Cookies are read and written through ctx.cookies — no extra middleware needed. The automatic auth-cookie refresh (via setAuthCookieOptions) runs after await next(), before Koa flushes the response. Cookie writes pass overwrite: true and default domain to ctx.hostname (not ctx.host, which may carry a port — invalid in a cookie Domain). The former standalone package koa-cognito-middleware is a frozen re-export of this module."
     },
     {
-      "id": 34,
+      "id": 35,
       "page": "lambda",
       "title": "lambda",
       "heading": "lambda",
@@ -287,7 +295,7 @@
       "text": "The AWS Lambda port of the middleware family: cognito-toolkit/lambda, wrapping (event, context) => result handlers — including dynamodb-toolkit's createLambdaHandler. API Gateway v1, API Gateway v2 / Function URL, and ALB event shapes are auto-detected. import {makeAuth} from 'cognito-toolkit/lambda'; function makeAuth (options: AuthOptions ): Auth ; type LambdaEvent = APIGatewayProxyEvent | APIGatewayProxyEventV2 | ALBEvent; // from @types/aws-lambda type LambdaResult = APIGatewayProxyResult | APIGatewayProxyStructuredResultV2 | ALBResult; type LambdaHandler = (event: LambdaEvent, ...rest: any[]) => LambdaResult | Promise ; interface Auth { getUser(event: LambdaEvent): Promise | null>; // memoized per event isAuthenticated(handler: LambdaHandler): LambdaHandler; hasGroup(group: string): (handler: LambdaHandler) => LambdaHandler; hasScope(scope: string): (handler: LambdaHandler) => LambdaHandler; isAllowed(validator: (event: LambdaEvent, groups: string[], scopes: string[]) => boolean | Promise ): (handler: LambdaHandler) => LambdaHandler; setAuthCookie(event: LambdaEvent, result: LambdaResult, cookieOptions?: CookieOptions): Promise ; } type AuthUser = Payload & {token: string}; Options: see Middleware ports § Options — no stateUserProperty here. Event/result types come from @types/aws-lambda; the payload type flows from the verifier."
     },
     {
-      "id": 35,
+      "id": 36,
       "page": "lambda",
       "title": "lambda",
       "heading": "Example",
@@ -295,7 +303,7 @@
       "text": "import {CognitoJwtVerifier} from 'cognito-toolkit'; import {makeAuth} from 'cognito-toolkit/lambda'; const verifier = CognitoJwtVerifier.create({userPoolId: 'us-east-1MYPOOL', clientId: 'my-app-client', tokenUse: 'access'}); const auth = makeAuth({verifier}); export const handler = auth.hasGroup('admins')(async (event, context) => ({statusCode: 200, body: 'ok'}));"
     },
     {
-      "id": 36,
+      "id": 37,
       "page": "lambda",
       "title": "lambda",
       "heading": "When to use it",
@@ -303,7 +311,7 @@
       "text": "Behind API Gateway proper, prefer the built-in Cognito / JWT authorizer — it rejects bad tokens without invoking your function. This port's niche: Function URLs — their only auth options are IAM or none, so a public URL wanting Cognito JWT auth must verify in code. ALB targets — when the ALB's authenticate-cognito action forwards x-amzn-oidc-data, pair this port with aws-jwt-verify's AlbJwtVerifier as the verifier. Local-debug bridges — e.g. dynamodb-toolkit's lambda/local.js driving the composed, guarded handler from real HTTP traffic."
     },
     {
-      "id": 37,
+      "id": 38,
       "page": "lambda",
       "title": "lambda",
       "heading": "Port specifics",
@@ -311,7 +319,7 @@
       "text": "Event shapes: ALB is detected by requestContext.elb, v2 / Function URL by version === '2.0', everything else is v1. Headers are read case-insensitively (v2 lowercases them, v1/ALB preserve the sender's casing); v2 cookies come from event.cookies; ALB multi-value mode (multiValueHeaders with null-stamped headers) is honored on reads and mirrored on responses. Denials are result envelopes — {statusCode: 401 | 403, body: ''}, with multiValueHeaders: {} added when the trigger runs in ALB multi-value mode. setAuthCookie is async, shape-aware (v2 cookies array; v1/ALB headers, lifted to multiValueHeaders when required), and mutates + returns the result. Automatic refresh via setAuthCookieOptions applies to results passing through guards. Domain defaults to requestContext.domainName or the Host header, port stripped."
     },
     {
-      "id": 38,
+      "id": 39,
       "page": "utils-lazy-access-token",
       "title": "utils/lazy-access-token",
       "heading": "utils/lazy-access-token",
@@ -319,7 +327,7 @@
       "text": "On-demand, cached OAuth2 clientcredentials access tokens from a Cognito user-pool domain's /oauth2/token — for calling other services machine-to-machine. Unrelated to request verification. import {createLazyAccessToken} from 'cognito-toolkit/utils/lazy-access-token'; function createLazyAccessToken(options: AccessTokenOptions): LazyAccessToken; interface AccessTokenOptions { url: string; // https:// /oauth2/token clientId?: string; // HTTP Basic username secret?: string; // HTTP Basic password fetch?: typeof fetch; // custom fetch, defaults to the global } interface LazyAccessToken { authorize(): Promise ; // cached until 5 min before expiry, then refetches getToken(): AccessToken | null; // current token, never fetches } interface AccessToken { accesstoken: string; tokentype: string; expiresin: number; [key: string]: unknown; }"
     },
     {
-      "id": 39,
+      "id": 40,
       "page": "utils-lazy-access-token",
       "title": "utils/lazy-access-token",
       "heading": "Example",
@@ -327,7 +335,7 @@
       "text": "import {createLazyAccessToken} from 'cognito-toolkit/utils/lazy-access-token'; const auth = createLazyAccessToken({ url: 'https://auth.my-domain.com/oauth2/token', clientId: process.env.AUTHCLIENTID, secret: process.env.AUTHCLIENTSECRET }); const token = await auth.authorize(); // fetches once, then serves the cache await fetch('https://api.example.com/x', {headers: {authorization: token.accesstoken}});"
     },
     {
-      "id": 40,
+      "id": 41,
       "page": "utils-lazy-access-token",
       "title": "utils/lazy-access-token",
       "heading": "Semantics",
@@ -335,7 +343,7 @@
       "text": "authorize() returns the cached token while fresh (refreshes 5 minutes before expiresin elapses) and fetches otherwise; it throws on a non-2xx token response and on a malformed 2xx body — a broken auth server is an error, not a \"no token\" state. State is per-instance: create one holder per credential set. Prefer utils renewable access token when you want the token refreshed proactively on a timer instead of on demand."
     },
     {
-      "id": 41,
+      "id": 42,
       "page": "utils-renewable-access-token",
       "title": "utils/renewable-access-token",
       "heading": "utils/renewable-access-token",
@@ -343,7 +351,7 @@
       "text": "Timer-renewed OAuth2 clientcredentials access tokens from a Cognito user-pool domain's /oauth2/token — the proactive sibling of utils lazy access token. import {createRenewableAccessToken} from 'cognito-toolkit/utils/renewable-access-token'; function createRenewableAccessToken(options: RenewableAccessTokenOptions): RenewableAccessToken; interface RenewableAccessTokenOptions { url: string; // https:// /oauth2/token clientId?: string; // HTTP Basic username secret?: string; // HTTP Basic password fetch?: typeof fetch; // custom fetch, defaults to the global retryInterval?: number; // ms before retrying a failed scheduled renewal; default 60000 onError?: (error: unknown) => void; // observe failed scheduled renewals } interface RenewableAccessToken { retrieveToken(): Promise ; // fetch + schedule automatic renewal cancelRenewal(clearToken?: boolean): void; // stop renewing (incl. pending retries); true also drops the token getToken(): AccessToken | null; // always read the live token through this }"
     },
     {
-      "id": 42,
+      "id": 43,
       "page": "utils-renewable-access-token",
       "title": "utils/renewable-access-token",
       "heading": "Example",
@@ -351,7 +359,7 @@
       "text": "import {createRenewableAccessToken} from 'cognito-toolkit/utils/renewable-access-token'; const auth = createRenewableAccessToken({ url: 'https://auth.my-domain.com/oauth2/token', clientId: process.env.AUTHCLIENTID, secret: process.env.AUTHCLIENTSECRET }); await auth.retrieveToken(); // fetch once; auto-renews 5 min before each expiry const token = auth.getToken(); // read the live token at call sites // on shutdown: auth.cancelRenewal(true);"
     },
     {
-      "id": 43,
+      "id": 44,
       "page": "utils-renewable-access-token",
       "title": "utils/renewable-access-token",
       "heading": "Semantics",

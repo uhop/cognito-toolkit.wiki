@@ -24,7 +24,7 @@ export const api = async (url, options = {}) => {
   });
   if (response.status === 401) {
     sessionStorage.setItem(returnKey, location.href); // fallback carrier for the return URL
-    location.assign(loginUrl());
+    location.replace(loginUrl()); // replace, not assign — technical redirects stay out of history
     return new Promise(() => {}); // navigation is taking over; never resolve
   }
   return response;
@@ -50,8 +50,37 @@ const tokens = await exchangeCode(params.get('code')); // POST /oauth2/token, gr
 saveTokens(tokens);
 const returnTo = params.get('state') || sessionStorage.getItem(returnKey) || '/';
 sessionStorage.removeItem(returnKey);
-location.replace(returnTo);
+location.replace(returnTo); // replace again — the callback URL (with its ?code=…) must not survive in history
 ```
+
+### Keep technical redirects out of history
+
+Every navigation the login sequence performs itself uses **replace-style navigation** (`location.replace`; `history.replaceState` for same-document cleanup) — never `location.assign` / `location.href`. The payoff is transparent Back-button behavior: from the restored page, Back goes to wherever the user genuinely was before, not to a dead callback URL or a login form that would bounce them forward again. The same rule applies to **logout**:
+
+```js
+export const logout = () => {
+  clearTokens();
+  location.replace(
+    'https://auth.my-domain.com/logout?' + new URLSearchParams({client_id: 'my-app-client-id', logout_uri: location.origin + '/'})
+  );
+};
+```
+
+Some entries cannot be prevented — the Hosted UI page records one once the user interacts with it. Those are **jumped over** with `history.go(-N)` instead: record the history depth next to the return URL when leaving, and on return compare it with the current `history.length` to skip the whole technical block in one motion — landing on the *original* pre-login entry rather than a fresh copy of it:
+
+```js
+// leaving for login:
+sessionStorage.setItem(returnKey, JSON.stringify({url: location.href, depth: history.length}));
+
+// in the callback:
+const saved = JSON.parse(sessionStorage.getItem(returnKey) || 'null');
+sessionStorage.removeItem(returnKey);
+const extra = saved ? history.length - saved.depth : 0;
+if (extra > 0) history.go(-(extra + 1)); // same-tab flow: hop back over the login block to the real entry
+else location.replace(saved?.url || '/'); // fresh tab (or nothing to skip): replace instead
+```
+
+The production rule of thumb: `location.replace` wherever the sequence controls the navigation, `history.go(-N)` where it doesn't.
 
 ## Token renewal while the user is active
 
