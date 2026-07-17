@@ -46,4 +46,5 @@ auth.cancelRenewal(true);
 - The renewal timer is `unref`ed — it never keeps the process alive on its own.
 - Renewal replaces the token over time, so always read it fresh via `getToken()` rather than holding a reference.
 - Fetch failures throw from direct `retrieveToken()` calls. A failure inside a *scheduled* renewal keeps the previous token and **retries every `retryInterval` ms** (default one minute) until a fetch succeeds or `cancelRenewal()` is called; each failure is reported to `onError` (or, without one, to the `NODE_DEBUG=cognito-toolkit` channel).
+- `cancelRenewal()` is final even mid-flight: a renewal already awaiting the token endpoint when you cancel neither stores its late result nor reschedules.
 - State is per-instance: create one holder per credential set.

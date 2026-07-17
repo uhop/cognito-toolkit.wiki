@@ -3,7 +3,7 @@
 The root import of `cognito-toolkit`: the framework-free verifier adapter plus the aws-jwt-verify re-exports. The middleware ports build on it; use it directly when no port fits (queue consumers, WebSocket handshakes, custom protocols).
 
 ```ts
-import {makeGetUser, CognitoJwtVerifier, JwtVerifier} from 'cognito-toolkit';
+import {makeGetUser, CognitoJwtVerifier, JwtVerifier, AlbJwtVerifier} from 'cognito-toolkit';
 
 function makeGetUser<Payload extends object = JwtPayload>(verifier: TokenVerifier<Payload>, options?: GetUserOptions): GetUser<Payload>;
 
@@ -21,7 +21,7 @@ type GetUser<Payload> = ((token: string | null | undefined) => Promise<Payload |
 };
 ```
 
-`CognitoJwtVerifier` and `JwtVerifier` are re-exported verbatim from [aws-jwt-verify](https://github.com/awslabs/aws-jwt-verify) for one-stop imports — configure pools, `clientId`, `tokenUse`, `customJwtCheck`, multi-pool setups, and non-Cognito OIDC issuers there.
+`CognitoJwtVerifier`, `JwtVerifier`, and `AlbJwtVerifier` are re-exported verbatim from [aws-jwt-verify](https://github.com/awslabs/aws-jwt-verify) for one-stop imports — configure pools, `clientId`, `tokenUse`, `customJwtCheck`, multi-pool setups, non-Cognito OIDC issuers, and ALB-forwarded tokens there.
 
 ## Example
 

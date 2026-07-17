@@ -42,7 +42,7 @@ export const handler = auth.hasGroup('admins')(async (event, context) => ({statu
 Behind API Gateway proper, prefer the built-in [Cognito / JWT authorizer](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-jwt-authorizer.html) — it rejects bad tokens without invoking your function. This port's niche:
 
 - **Function URLs** — their only auth options are IAM or none, so a public URL wanting Cognito JWT auth must verify in code.
-- **ALB targets** — when the ALB's `authenticate-cognito` action forwards `x-amzn-oidc-data`, pair this port with aws-jwt-verify's `AlbJwtVerifier` as the `verifier`.
+- **ALB targets** — when the ALB's `authenticate-cognito` action forwards `x-amzn-oidc-data`, pair this port with `AlbJwtVerifier` (re-exported from the package root) as the `verifier`.
 - **Local-debug bridges** — e.g. dynamodb-toolkit's `lambda/local.js` driving the composed, guarded handler from real HTTP traffic.
 
 ## Port specifics
