@@ -35,8 +35,15 @@ router.post('/writers', auth.hasGroup('writers'), handler);
 
 **Start here**
 
-- [README](https://github.com/uhop/cognito-toolkit#readme) — install, usage, full API, security notes, and migration guides (from the v1 middlewares and from cognito-toolkit 1.x)
+- [README](https://github.com/uhop/cognito-toolkit#readme) — install, usage, security notes, and migration guides (from the v1 middlewares and from cognito-toolkit 1.x)
+- [Middleware ports](Middleware-ports) — the shared `makeAuth` surface: options, bundle members, the two execution models, the auth cookie
 - [Release notes](Release-notes) — detailed per-version history
+
+**Reference**
+
+- [Core API](Core-API) — `makeGetUser`, `TokenVerifier`, the verifier re-exports
+- [koa](koa) · [express](express) · [fetch](fetch) · [lambda](lambda) — per-port signatures, examples, and quirks
+- [utils/lazy-access-token](utils-lazy-access-token) · [utils/renewable-access-token](utils-renewable-access-token) — `client_credentials` token holders
 
 **Under the hood**
 
