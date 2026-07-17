@@ -1,7 +1,9 @@
 # cognito-toolkit
 
-[![NPM version][npm-img]][npm-url]
+[![CI][ci-img]][ci-url] [![NPM version][npm-img]][npm-url]
 
+[ci-img]: https://github.com/uhop/cognito-toolkit/actions/workflows/tests.yml/badge.svg
+[ci-url]: https://github.com/uhop/cognito-toolkit/actions/workflows/tests.yml
 [npm-img]: https://img.shields.io/npm/v/cognito-toolkit.svg
 [npm-url]: https://npmjs.org/package/cognito-toolkit
 
@@ -23,11 +25,20 @@ const auth = makeAuth({verifier});
 app.use(auth.getUser); // ctx.state.user / req.user = decoded payload or null
 router.get('/protected', auth.isAuthenticated, handler);
 router.post('/writers', auth.hasGroup('writers'), handler);
-router.post('/scoped', auth.hasScope('write'), handler);
 ```
 
-## Documentation
+# Search
 
-- [README](https://github.com/uhop/cognito-toolkit#readme) — install, usage, full API, security notes, migration from the v1 middlewares and from cognito-toolkit 1.x.
-- `llms.txt` / `llms-full.txt` — machine-readable API reference shipped in the package.
-- [ARCHITECTURE](https://github.com/uhop/cognito-toolkit/blob/master/ARCHITECTURE.md) — internal layout and the delegation rationale.
+&#128269; **[Search this wiki](https://uhop.github.io/wiki-search/app/?wiki=uhop/cognito-toolkit)** &mdash; ranked, deep-linked search via [wiki-search](https://github.com/uhop/wiki-search); [install the bookmarklet](https://uhop.github.io/wiki-search/) to search in place. Fallback: [GitHub wiki search](https://github.com/search?q=repo%3Auhop%2Fcognito-toolkit&type=wikis).
+
+# Documentation
+
+**Start here**
+
+- [README](https://github.com/uhop/cognito-toolkit#readme) — install, usage, full API, security notes, and migration guides (from the v1 middlewares and from cognito-toolkit 1.x)
+- [Release notes](Release-notes) — detailed per-version history
+
+**Under the hood**
+
+- [ARCHITECTURE](https://github.com/uhop/cognito-toolkit/blob/master/ARCHITECTURE.md) — internal layout and the verification-delegation rationale
+- `llms.txt` / `llms-full.txt` — machine-readable API reference shipped in the npm tarball
