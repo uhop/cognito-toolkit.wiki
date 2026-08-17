@@ -2,6 +2,15 @@
 
 Detailed per-version history. The README carries the one-line summaries.
 
+## 3.1.1 (unreleased)
+
+Auth-cookie hardening:
+
+- **Shared attribute defaults across all four ports** — `HttpOnly` and `SameSite=Lax` unconditionally, `Secure` derived from the request scheme rather than forced. The Express port had been emitting no `HttpOnly`, unlike its siblings. Caller options still override every attribute. See [Middleware ports § The auth cookie](Middleware-ports#the-auth-cookie).
+- Each port's tests now assert the emitted `Set-Cookie` attributes.
+- **Claim staleness and revocation lag documented** — guards decide from claims baked into the token, so a group change waits for a refresh; revoked access tokens stay valid to their `exp`. See the README's Security section.
+- Internal: dev dependencies refreshed; the package description and keywords now name the fetch and lambda ports.
+
 ## 3.1.0 (2026-07-17)
 
 The port family is complete — and the browser side is documented:

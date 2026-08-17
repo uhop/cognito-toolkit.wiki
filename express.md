@@ -50,5 +50,5 @@ app.post('/admin', auth.hasGroup('admins'), (req, res) => res.send('grouped'));
 
 - Cookie **reads** come from `req.cookies` — add [cookie-parser](https://www.npmjs.com/package/cookie-parser) (or an equivalent) when using the cookie source or refresh; cookie **writes** go through `res.cookie`.
 - The automatic auth-cookie refresh (via `setAuthCookieOptions`) hooks `res.writeHead`, the last common gate before headers flush.
-- Cookie writes default `domain` to `req.hostname` — Express 5 keeps the port on `req.host`, which the cookie serializer rejects.
+- Cookie writes default `domain` to `req.hostname` — Express 5 keeps the port on `req.host`, which the cookie serializer rejects. Attribute defaults (`HttpOnly`, `SameSite=Lax`, `Secure` from `req.secure`) are shared with the other ports — see [Middleware ports § The auth cookie](Middleware-ports#the-auth-cookie). Before 3.1.1 this port emitted no `HttpOnly`, unlike its siblings.
 - The former standalone package [cognito-express-middleware](https://github.com/uhop/cognito-express-middleware) is a frozen re-export of this module.

@@ -43,7 +43,9 @@ There are no module-level singletons — create as many bundles as you need (e.g
 
 ## The auth cookie
 
-Enables a "login once" flow: authenticate via a header once (e.g. after an OAuth2 redirect), persist the token as a cookie, and let subsequent requests authenticate from the cookie automatically. The cookie expires with the token (`exp` claim); `Domain` defaults to the request hostname. Koa/Express delegate cookie writing to the framework; Fetch/Lambda serialize in-house with `Path=/` and `HttpOnly` by default.
+Enables a "login once" flow: authenticate via a header once (e.g. after an OAuth2 redirect), persist the token as a cookie, and let subsequent requests authenticate from the cookie automatically. The cookie expires with the token (`exp` claim); `Domain` defaults to the request hostname, `Path` to `/`.
+
+All four ports emit the same attribute defaults — **`HttpOnly`**, **`SameSite=Lax`**, and **`Secure` whenever the request arrived over HTTPS** — from one shared helper, so the ports cannot drift apart. `Secure` follows the connection rather than being forced on: a `Secure` cookie over plain http is dropped by the browser, and auth then fails silently in local development. Caller options override every default. Koa/Express delegate the write itself to the framework (`ctx.cookies.set` / `res.cookie`); Fetch/Lambda serialize in-house.
 
 ## See also
 

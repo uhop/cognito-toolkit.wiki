@@ -34,7 +34,7 @@ import {CognitoJwtVerifier} from 'cognito-toolkit';
 import {makeAuth} from 'cognito-toolkit/koa';
 
 const verifier = CognitoJwtVerifier.create({userPoolId: 'us-east-1_MY_POOL', clientId: 'my-app-client', tokenUse: 'access'});
-const auth = makeAuth({verifier, setAuthCookieOptions: {secure: true}});
+const auth = makeAuth({verifier, setAuthCookieOptions: {}}); // {} is meaningful: refresh the cookie, take the defaults
 
 const app = new Koa();
 app.use(auth.getUser); // authenticate every request
@@ -56,5 +56,5 @@ app.use(router.routes()).use(router.allowedMethods());
 
 - Cookies are read and written through `ctx.cookies` — no extra middleware needed.
 - The automatic auth-cookie refresh (via `setAuthCookieOptions`) runs after `await next()`, before Koa flushes the response.
-- Cookie writes pass `overwrite: true` and default `domain` to `ctx.hostname` (not `ctx.host`, which may carry a port — invalid in a cookie `Domain`).
+- Cookie writes pass `overwrite: true` and default `domain` to `ctx.hostname` (not `ctx.host`, which may carry a port — invalid in a cookie `Domain`). Attribute defaults (`HttpOnly`, `SameSite=Lax`, `Secure` from `ctx.secure`) are shared with the other ports — see [Middleware ports § The auth cookie](Middleware-ports#the-auth-cookie).
 - The former standalone package [koa-cognito-middleware](https://github.com/uhop/koa-cognito-middleware) is a frozen re-export of this module.
